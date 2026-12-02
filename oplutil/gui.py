@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 OTMS - https://github.com/otavionoobof
 # -*- coding: utf-8 -*-
 """OPLUtil Linux - interface GTK3."""
 import os

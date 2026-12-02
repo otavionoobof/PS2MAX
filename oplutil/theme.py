@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 OTMS - https://github.com/otavionoobof
 # -*- coding: utf-8 -*-
 """
 Temas do OPLUtil. O usuário escolhe um preset e/ou troca cada uma das 6 cores

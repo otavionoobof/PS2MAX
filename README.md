@@ -70,12 +70,15 @@ python3 tests/test_core.py && python3 tests/test_gui_smoke.py && python3 tests/t
 Inspirado no [OPLUtil](https://github.com/IsseiYoshida/OPLUtil), de Issei Yoshida, a quem
 agradecemos pelo trabalho que serviu de referência para esta versão feita para Linux.
 
+O banco de IDs/nomes de jogos vem do OPLUtil (GPLv3); as capas são baixadas do acervo público
+[PS2_ART no archive.org](https://archive.org/details/PS2_ART).
+
 Desenvolvido com a ajuda de inteligência artificial (Claude, da Anthropic).
 Criado por **OTMS** – [github.com/otavionoobof](https://github.com/otavionoobof)
 
 ## Licença
 
-GNU GPL v3 ou posterior. Veja o arquivo [LICENSE](LICENSE).
+GNU GPL v3 ou posterior (`GPL-3.0-or-later`). Veja o arquivo [LICENSE](LICENSE).
 
 ---
 

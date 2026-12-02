@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 OTMS - https://github.com/otavionoobof
 # -*- coding: utf-8 -*-
 """PS2MAX - by-OTMS - launcher."""
 import os
