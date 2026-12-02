@@ -1,0 +1,87 @@
+# Changelog
+
+## [PS2MAX 1.2 - by-OTMS]
+### Added
+- Manager-style "Covers / ART" tab: lists the drive games (ul.cfg, DVD/, CD/) with search and
+  a "no cover" filter; picking a game shows one slot per art type (COV, COV2, ICO, BG, LGO, LAB,
+  SCR, SCR2) with Choose / Download / Remove and drag-and-drop of images. Also downloads all art
+  of a game or the missing covers of every game.
+### Fixed
+- Covers were downloaded into ART/ART (duplicated folder).
+### Changed
+- Covers / ART tab redesigned in OPL Manager style (game list + art slots).
+- About page: credits inspiration, AI assistance and author GitHub.
+- Renamed to PS2MAX - by-OTMS.
+### Fixed
+- FAT32 formatting: tools in /usr/sbin and /sbin are now found for normal users, old `lsblk`
+  versions are supported (with /sys/block fallback), the script waits for the new partition and
+  shrinks the cluster size on small disks.
+
+## [Linux port] - 2026-11-29
+### Added
+- Native Linux version (GTK3). No Wine required.
+- Colors section in Settings: 9 theme presets and 6 customizable colors
+  (window, tables/fields, text, accent, buttons, headers), applied live and saved.
+- ART download, name recovery, UL <-> ISO and BIN -> ISO conversions reimplemented.
+- FAT32 formatting via sfdisk + mkfs.vfat (pkexec), restricted to removable/USB disks.
+### Changed
+- "Pop-up notification" (Windows XP/7) replaced by desktop notifications (notify-send).
+- Settings are stored in ~/.config/oplutil/config.json.
+
+## Original OPLUtil (Issei Yoshida)
+
+
+
+
+
+## [1.2.1.0] - 2020-05-31
+### Added
+- The type of drive selected in the formatting tab is now displayed.
+### Changed
+- ART download has been changed to improve compatibility with Windows XP and 7.
+### Fixed
+- Fixed ART Download error for ISO and UL games. Invalid Image error in libeay32.dll and ssleay32.dll.
+- Fixed errors in the "Reset File List" buttons in "File List", "UL Game List (ul.cfg)", "BIN Game List". errors resetting the list.
+- Fixed bug in "Recover ul.cfg". the old list of games was maintained even with the new list created and the files renamed.
+
+
+
+## [1.2.0.0] - 2020-05-23
+### Added
+- New tab "List of BIN games" BIN to ISO conversion separate from ISO to UL conversion.
+- New tab "Format in FAT32" to force the FAT32 in flash stick or USB HDD with capacity above 32GB support, the support is up to 2TB for USB HDD or flash stick.
+- Standard OPLUtil style has been added below style 8.
+- ISO and UL conversion performance adjustable based on your computer's performance. to adjust manually access the OPLUtil configuration.
+- Free space checker in the selected location to avoid errors of lack of free space on the hard drive or flash stick.
+- Pop-up notification for Windows 7 and Windows XP users. Pop-up notification can be disabled in the OPLUtil settings.
+### Changed
+- The List Size of ISO, UL, BIN files was limited by default to 8000 files per list, but it is possible to increase the limit beyond 8000 in the list box below the list limiter.
+- Now the selected item indicator visually accompanies the process of converting the file list.
+- The performance of ISO and UL conversion has been increased.
+- Art download performance has been improved.
+### Fixed
+- Maximize the OPLUtil has been fixed.
+- Fixed error when converting from UL to ISO in the "List of UL games" .
+
+
+
+## [1.1.1.0] - 2020-04-27
+### Changed
+-A temporary folder will be created for the conversion of BIN to ISO when the process of conversion to UL finishes the folder will be deleted.
+
+
+
+## [1.1.0.0] - 2020-04-26
+### Added
+- Complete translation of the interface into English.
+- Dialogues in english.
+### Changed
+- Optimization and performance of BIN, ISO, UL conversion.
+- Now all ART will be downloaded right after completing the entire process of converting the games to UL.
+### Fixed
+- Fixed error when renaming games from the UL file list, the game files on UL were renamed, but the ul.cfg file was not being created again.
+
+
+
+## [1.0.0.0] - 2020-04-21
+- initial release.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PS2MAX
+Comment=PS2MAX - by-OTMS: ISO/BIN to OPL UL, ul.cfg, covers (ART) and FAT32
+Comment[pt_BR]=PS2MAX - by-OTMS: ISO/BIN para UL do OPL, ul.cfg, capas (ART) e FAT32
+Exec=@INSTALL_DIR@/ps2max.py
+Icon=drive-removable-media
+Terminal=false
+Categories=Utility;Game;
