@@ -5,6 +5,8 @@
 Ferramenta para Linux (GTK3) que ajuda a organizar jogos de PS2 no **Open PS2 Loader (OPL)**:
 converte ISO/BIN para o formato UL, recupera nomes, gerencia capas/artes e formata o pendrive
 ou HD em FAT32.
+<img width="997" height="744" alt="PS2MAXS" src="https://github.com/user-attachments/assets/f1caceaa-8ccd-4c39-9975-c6738733b742" />
+<img width="993" height="741" alt="PS2MAXR" src="https://github.com/user-attachments/assets/9d0c8c14-5bdf-4414-ba9a-b5a416d2a4eb" />
 
 ## Recursos
 
