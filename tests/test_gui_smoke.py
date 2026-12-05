@@ -65,7 +65,7 @@ class Smoke(unittest.TestCase):
         used = set(re.findall(r'(?:tr|lbl|btn|frame|add_page|make_columns|OPLError)\(\s*"([a-z0-9_]+)"', src))
         used |= set(re.findall(r'\(\s*"((?:c|b|d|e|m|f|g|o|p|s|a|col|preset|tab|err)_[a-z0-9_]+)"', src))
         used |= set(re.findall(r'"(err_[a-z0-9_]+|c_[a-z]+|tab_[a-z]+|s_[a-z]+)"', src))
-        missing = sorted(k for k in used if k not in i18n.S and k not in ('preset_', 'artk_'))
+        missing = sorted(k for k in used if k not in i18n.S and k not in ('preset_', 'artk_', 'art_prob_'))
         self.assertEqual(missing, [])
         for k, (pt, en) in i18n.S.items():
             self.assertEqual(sorted(re.findall(r"\{(\w+)\}", pt)), sorted(re.findall(r"\{(\w+)\}", en)), k)

@@ -17,7 +17,7 @@ ou HD em FAT32.
 - **Lista de jogos BIN** – converte BIN (2352 bytes/setor) para ISO.
 - **Capas / ART** (estilo OPL Manager) – lista de jogos do disco (`ul.cfg`, `DVD/`, `CD/`) e os
   8 slots de arte de cada jogo (capa frente/verso, ícone, fundo, logo, rótulo, capturas):
-  clique para trocar, baixar ou remover.
+  clique para trocar, baixar ou remover. As artes seguem o padrão do OPL Manager (PNG 8 bits e tamanhos exatos) e o botão *Verificar / corrigir artes* arruma as que estiverem fora do padrão.
 - **Formatar em FAT32** – só mostra discos removíveis/USB; usa `sfdisk` + `mkfs.vfat` via `pkexec`.
 - **Configurações** – temas e cores personalizáveis ao vivo, idioma (PT-BR / English),
   notificações, tamanho de buffer e limite das listas.
@@ -95,7 +95,7 @@ or HD as FAT32.
 - **File List** – ISO/BIN → UL (`ul.cfg` + 1 GiB parts), with progress, cancel and automatic cover download.
 - **UL game list** – open `ul.cfg`, convert UL back to ISO, rename (edit the cell), delete games and rebuild `ul.cfg` from the parts in the folder.
 - **BIN game list** – BIN (2352 bytes/sector) → ISO.
-- **Covers / ART** (OPL Manager style) – game list from the drive (`ul.cfg`, `DVD/`, `CD/`) and the 8 art slots per game (front/back cover, icon, background, logo, label, screenshots): click to replace, download or remove.
+- **Covers / ART** (OPL Manager style) – game list from the drive (`ul.cfg`, `DVD/`, `CD/`) and the 8 art slots per game (front/back cover, icon, background, logo, label, screenshots): click to replace, download or remove. Art follows the OPL Manager standard (8-bit PNG, exact sizes) and *Check / fix art* repairs non-standard files.
 - **Format as FAT32** – only lists removable/USB disks; uses `sfdisk` + `mkfs.vfat` through `pkexec`.
 - **Settings** – live custom themes and colors, language (PT-BR / English), notifications, buffer size and list limit.
 - Database of ~19,800 games to recover names by ID.

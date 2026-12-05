@@ -1,5 +1,19 @@
 # Changelog
 
+## [PS2MAX 1.3 - by-OTMS]
+### Corrigido
+- Capas não apareciam no OPL: agora seguem o padrão do OPL Manager v24.
+  - Artes salvas como **PNG 8 bits indexado** (opção JPG nas Configurações).
+  - Tamanhos exatos: ICO 128x128, COV 140x200, COV2 242x344, LAB 18x240, SCR 250x188,
+    BG 640x480, LGO 300x125.
+  - Download do archive.org por tipo: ICO e LGO são .png (antes pedia .jpg e falhava);
+    BG e SCR usam as variantes numeradas quando não há a principal.
+  - Download automático após converter: capa (COV) + disco (ICO).
+- LAB é a lombada (vertical); ICO é a imagem do disco.
+### Adicionado
+- Botão "Verificar / corrigir artes": acha artes fora do padrão (tamanho, formato, JPG
+  progressivo) e converte tudo. Cada slot mostra tamanho/formato e um aviso se estiver errado.
+
 ## [PS2MAX 1.2 - by-OTMS]
 ### Adicionado
 - Aba "Capas / ART" no estilo de gerenciador: lista os jogos do disco (ul.cfg, DVD/, CD/) com

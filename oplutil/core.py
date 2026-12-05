@@ -26,6 +26,7 @@ import threading
 import unicodedata
 import urllib.error
 import urllib.request
+import zlib
 
 SECTOR = 2048
 PART_SIZE = 1 << 30                 # 1 GiB por parte
@@ -638,42 +639,223 @@ def rebuild_ulcfg(folder, db=None):
 # --------------------------------------------------------------------------
 # ART (capas) - archive.org
 # --------------------------------------------------------------------------
-def download_art(startup, dest_dir, timeout=25, kinds=("COV",)):
+# Nomes remotos por tipo (iguais aos usados pelo OPLUtil original): ICO e LGO são PNG, o
+# resto é JPG; BG e SCR têm variantes numeradas usadas como alternativa.
+ART_REMOTE = {
+    "COV": ["COV.jpg"], "COV2": ["COV2.jpg"], "ICO": ["ICO.png"], "LAB": ["LAB.jpg"],
+    "LGO": ["LGO.png"],
+    "BG": ["BG.jpg", "BG_00.jpg", "BG_01.jpg", "BG_02.jpg"],
+    "SCR": ["SCR.jpg"] + ["SCR_%02d.jpg" % i for i in range(6)],
+    "SCR2": ["SCR2.jpg"],
+}
+AUTO_ART_KINDS = ("COV", "ICO")        # baixados automaticamente após converter
+
+
+def sniff_image(data):
+    """'png' | 'jpg' | None pelos bytes iniciais."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:2] == b"\xff\xd8":
+        return "jpg"
+    return None
+
+
+def _http_get(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": "PS2MAX/1.2"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def download_art(startup, dest_dir, timeout=25, kinds=("COV",), process=None):
+    """
+    Baixa as artes `kinds` do jogo para <dest>/ART. `process(data, kind, ext) -> (data, ext)`
+    permite converter/redimensionar antes de gravar. Retorna quantas foram salvas.
+    """
     art_dir = art_dir_of(dest_dir)
     os.makedirs(art_dir, exist_ok=True)
+    startup = startup.upper()
     got = 0
     for k in kinds:
-        fn = "%s_%s.jpg" % (startup, k)
-        url = ART_URL + fn
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "PS2MAX/1.1"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                data = r.read()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
+        k = k.upper()
+        for suffix in ART_REMOTE.get(k, []):
+            try:
+                data = _http_get(ART_URL + "%s_%s" % (startup, suffix), timeout)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    continue
+                raise OPLError("err_art", detail="HTTP %d" % e.code)
+            except (urllib.error.URLError, OSError) as e:
+                raise OPLError("err_art", detail=str(getattr(e, "reason", e)))
+            ext = sniff_image(data)
+            if not ext:
                 continue
-            raise OPLError("err_art", detail="HTTP %d" % e.code)
-        except (urllib.error.URLError, OSError) as e:
-            raise OPLError("err_art", detail=str(getattr(e, "reason", e)))
-        if not data.startswith(b"\xff\xd8"):
-            continue
-        tmp = os.path.join(art_dir, fn + ".part")
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, os.path.join(art_dir, fn))
-        got += 1
+            if process is not None:
+                try:
+                    data, ext = process(data, k, ext)
+                except Exception:                       # noqa: BLE001 - mantém o original
+                    pass
+            save_art(art_dir, startup, k, data, ext)
+            got += 1
+            break
     if not got:
         raise OPLError("err_art_none", id=startup)
     return got
 
 
 # --------------------------------------------------------------------------
+# PNG 8 bits indexado (formato padrão do OPL Manager) - Python puro
+# --------------------------------------------------------------------------
+def _png_chunk(tag, payload):
+    c = struct.pack(">I", len(payload)) + tag + payload
+    return c + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+
+
+def _median_cut(entries, max_colors):
+    """entries: {chave: [n, soma_canais...]} -> lista de caixas (listas de chaves)."""
+    nch = len(next(iter(entries)))
+    boxes = [list(entries)]
+    while len(boxes) < max_colors:
+        best, best_score = None, 0
+        for bi, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            rng = max(max(k[c] for k in box) - min(k[c] for k in box) for c in range(nch))
+            score = rng * (1 + sum(entries[k][0] for k in box) ** 0.25)
+            if rng > 0 and score > best_score:
+                best, best_score = bi, score
+        if best is None:
+            break
+        box = boxes.pop(best)
+        ch = max(range(nch), key=lambda c: max(k[c] for k in box) - min(k[c] for k in box))
+        box.sort(key=lambda k: k[ch])
+        total = sum(entries[k][0] for k in box)
+        acc, cut = 0, 1
+        for i, k in enumerate(box):
+            acc += entries[k][0]
+            if acc * 2 >= total:
+                cut = min(max(i + 1, 1), len(box) - 1)
+                break
+        boxes.append(box[:cut])
+        boxes.append(box[cut:])
+    return boxes
+
+
+def encode_png8(width, height, data, channels=3, rowstride=None):
+    """
+    Codifica pixels RGB/RGBA (8 bits por canal) como PNG 8 bits indexado (paleta de até 256
+    cores, com transparência via tRNS quando houver alfa). Devolve os bytes do PNG.
+    """
+    if channels not in (3, 4):
+        raise ValueError("channels")
+    rowstride = rowstride or width * channels
+    rows = [memoryview(data)[y * rowstride:y * rowstride + width * channels]
+            for y in range(height)]
+    has_alpha = False
+    if channels == 4:
+        has_alpha = any(min(r[3::4]) < 255 for r in rows)
+    nch = 4 if has_alpha else 3
+    acc = {}                                  # chave reduzida -> [n, sr, sg, sb, (sa)]
+    row_keys = []
+    for r in rows:
+        rr, gg, bb = r[0::channels], r[1::channels], r[2::channels]
+        if has_alpha:
+            aa = r[3::4]
+            keys = [(a_ >> 3, b_ >> 3, c_ >> 3, d_ >> 4) for a_, b_, c_, d_ in zip(rr, gg, bb, aa)]
+            vals = zip(keys, rr, gg, bb, aa)
+        else:
+            keys = [(a_ >> 3, b_ >> 3, c_ >> 3) for a_, b_, c_ in zip(rr, gg, bb)]
+            vals = zip(keys, rr, gg, bb)
+        row_keys.append(keys)
+        for v in vals:
+            e = acc.get(v[0])
+            if e is None:
+                acc[v[0]] = [1] + list(v[1:])
+            else:
+                e[0] += 1
+                for i in range(1, len(v)):
+                    e[i] += v[i]
+    boxes = _median_cut({k: [v[0]] for k, v in acc.items()}, 256)
+    index, palette, alpha = {}, [], []
+    for bi, box in enumerate(boxes):
+        n = sum(acc[k][0] for k in box)
+        sums = [sum(acc[k][i] for k in box) for i in range(1, nch + 1)]
+        col = [int(round(s / n)) for s in sums]
+        palette.append(bytes(col[:3]))
+        alpha.append(col[3] if has_alpha else 255)
+        for k in box:
+            index[k] = bi
+    raw = bytearray()
+    for keys in row_keys:
+        raw.append(0)
+        raw.extend(bytes([index[k] for k in keys]))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)
+    out = [b"\x89PNG\r\n\x1a\n", _png_chunk(b"IHDR", ihdr),
+           _png_chunk(b"PLTE", b"".join(palette))]
+    if has_alpha:
+        last = max(i for i, a in enumerate(alpha) if a < 255)
+        out.append(_png_chunk(b"tRNS", bytes(alpha[:last + 1])))
+    out.append(_png_chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
+    out.append(_png_chunk(b"IEND", b""))
+    return b"".join(out)
+
+
+def art_info(path):
+    """Lê só o cabeçalho: {format, width, height, indexed, progressive} ou None se ilegível."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(33)
+            if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+                w, h, depth, ctype = struct.unpack(">IIBB", head[16:26])
+                return {"format": "PNG", "width": w, "height": h,
+                        "indexed": ctype == 3 and depth == 8, "progressive": False}
+            if head[:2] == b"\xff\xd8":
+                f.seek(2)
+                while True:
+                    b = f.read(1)
+                    while b and b != b"\xff":
+                        b = f.read(1)
+                    m = f.read(1)
+                    while m == b"\xff":
+                        m = f.read(1)
+                    if not m:
+                        return None
+                    mk = m[0]
+                    if 0xC0 <= mk <= 0xCF and mk not in (0xC4, 0xC8, 0xCC):
+                        seg = f.read(7)
+                        h, w = struct.unpack(">HH", seg[3:7])
+                        return {"format": "JPEG", "width": w, "height": h, "indexed": False,
+                                "progressive": mk in (0xC2, 0xC6, 0xCA, 0xCE)}
+                    if mk in (0xD8, 0x01) or 0xD0 <= mk <= 0xD7:
+                        continue
+                    ln = struct.unpack(">H", f.read(2))[0]
+                    f.seek(ln - 2, 1)
+    except (OSError, struct.error):
+        return None
+    return None
+
+
+def art_problems(info, kind, want="png8"):
+    """Lista de problemas ('unreadable','size','format','progressive') de uma arte."""
+    if not info:
+        return ["unreadable"]
+    out = []
+    size = ART_SIZES.get(kind.upper())
+    if size and (info["width"], info["height"]) != size:
+        out.append("size")
+    if want == "png8" and not (info["format"] == "PNG" and info["indexed"]):
+        out.append("format")
+    if info["progressive"]:
+        out.append("progressive")
+    return out
+
+
+# --------------------------------------------------------------------------
 # Gerenciador de ART (pasta ART/ do OPL)
 # --------------------------------------------------------------------------
 ART_KINDS = ["COV", "COV2", "ICO", "BG", "LGO", "LAB", "SCR", "SCR2"]
-# tamanhos recomendados pelo OPL (LAB não tem tamanho fixo)
-ART_SIZES = {"COV": (140, 200), "COV2": (242, 344), "ICO": (64, 64), "BG": (640, 480),
-             "LGO": (300, 125), "SCR": (250, 188), "SCR2": (250, 188)}
+# tamanhos do OPL Manager v24 (ICO subiu de 64x64 para 128x128; LAB é a lombada, vertical)
+ART_SIZES = {"ICO": (128, 128), "COV": (140, 200), "COV2": (242, 344), "LAB": (18, 240),
+             "SCR": (250, 188), "SCR2": (250, 188), "BG": (640, 480), "LGO": (300, 125)}
 _ART_RE = re.compile(r"^([A-Za-z]{4}_\d{3}\.\d{2})_(COV2|COV|ICO|BG|LGO|LAB|SCR2|SCR)\.(jpg|jpeg|png)$",
                      re.I)
 

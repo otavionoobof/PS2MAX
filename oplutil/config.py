@@ -14,6 +14,7 @@ DEFAULTS = {
     "limit32": True,
     "list_limit": 8000,
     "buffer_mib": 15,
+    "art_format": "png8",                  # png8 (padrão OPL Manager) | jpg
     "last_dir": "",
     "theme": {"preset": "default", "colors": {}},     # colors: sobrescritas do usuário
 }

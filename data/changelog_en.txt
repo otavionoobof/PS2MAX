@@ -1,5 +1,19 @@
 # Changelog
 
+## [PS2MAX 1.3 - by-OTMS]
+### Fixed
+- Covers not showing in OPL: art now follows the OPL Manager v24 standard.
+  - Art saved as **8-bit indexed PNG** (JPG option in Settings).
+  - Exact sizes: ICO 128x128, COV 140x200, COV2 242x344, LAB 18x240, SCR 250x188,
+    BG 640x480, LGO 300x125.
+  - archive.org download per type: ICO and LGO are .png (it used to ask for .jpg and failed);
+    BG and SCR use the numbered variants when the main one is missing.
+  - Automatic download after converting: cover (COV) + disc (ICO).
+- LAB is the spine (vertical); ICO is the disc image.
+### Added
+- "Check / fix art" button: finds non-standard art (size, format, progressive JPG) and converts
+  it all. Each slot shows size/format and a warning when it is wrong.
+
 ## [PS2MAX 1.2 - by-OTMS]
 ### Added
 - Manager-style "Covers / ART" tab: lists the drive games (ul.cfg, DVD/, CD/) with search and

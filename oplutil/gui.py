@@ -510,11 +510,13 @@ class OPLUtilWindow(Gtk.Window):
             ctl = self.hbox(4)
             ctl.pack_start(self.btn("art_slot_dl", self.art_slot_download, kind), True, True, 0)
             ctl.pack_start(self.btn("art_slot_rm", self.art_slot_remove, kind), True, True, 0)
+            info = Gtk.Label(label="-")
             box.pack_start(lab, False, False, 0)
             box.pack_start(b, False, False, 0)
+            box.pack_start(info, False, False, 0)
             box.pack_start(ctl, False, False, 0)
             grid.attach(box, i % 4, i // 4, 1, 1)
-            self.art_slots[kind] = {"img": img, "btn": b}
+            self.art_slots[kind] = {"img": img, "btn": b, "info": info}
         rsw = Gtk.ScrolledWindow()
         rsw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         inner = self.vbox(8)
@@ -542,6 +544,7 @@ class OPLUtilWindow(Gtk.Window):
             self.btn("b_art_all_kinds", self.art_download_all_kinds),
             self.btn("b_art_missing", self.art_missing),
             self.btn("b_art_addid", self.art_add_id),
+            self.btn("b_art_fix", self.art_fix),
         ]), False, False, 0)
         self.art_pb = Gtk.ProgressBar()
         self.art_pb.set_show_text(True)
@@ -658,11 +661,22 @@ class OPLUtilWindow(Gtk.Window):
             slot["btn"].set_size_request(w + 12, h + 12)
             slot["btn"].set_sensitive(bool(sid))
             path = files.get(kind)
+            slot["info"].set_text("-")
             if path:
+                info = core.art_info(path)
+                probs = core.art_problems(info, kind, self.cfg["art_format"])
+                if info:
+                    fmt = ("PNG-8" if info["indexed"] else "PNG") if info["format"] == "PNG" \
+                        else "JPG"
+                    slot["info"].set_text("%dx%d %s%s" % (info["width"], info["height"], fmt,
+                                                          "  ⚠" if probs else ""))
+                tip = os.path.basename(path) + "\n" + (
+                    tr("art_tip_bad", probs=", ".join(tr("art_prob_" + x) for x in probs))
+                    if probs else tr("art_tip_ok"))
                 try:
                     slot["img"].set_from_pixbuf(
                         GdkPixbuf.Pixbuf.new_from_file_at_scale(path, w, h, True))
-                    slot["btn"].set_tooltip_text(os.path.basename(path))
+                    slot["btn"].set_tooltip_text(tip)
                     continue
                 except GLib.Error:
                     pass
@@ -745,28 +759,54 @@ class OPLUtilWindow(Gtk.Window):
         self._art_job(self.art_dir(), [(i, "COV") for i in missing])
 
     # ---- importar imagem
-    def art_image_bytes(self, img_path, kind):
-        """Lê qualquer imagem, ajusta (cover + corte central) ao tamanho do OPL e gera JPEG."""
-        try:
-            pix = GdkPixbuf.Pixbuf.new_from_file(img_path)
-        except GLib.Error:
-            raise core.OPLError("e_art_img")
+    def art_opts(self):
+        """Lido na thread principal: (ajustar ao tamanho do OPL, formato de saída)."""
+        return self.art_resize.get_active(), self.cfg["art_format"]
+
+    @staticmethod
+    def pix_to_art(pix, kind, resize, fmt):
+        """Pixbuf -> (bytes, extensão): tamanho padrão do OPL (cover + corte) e PNG-8 ou JPG."""
         size = core.ART_SIZES.get(kind)
-        if self.art_resize.get_active() and size:
+        if kind == "LAB" and pix.get_width() > pix.get_height():      # lombada tem que ser vertical
+            pix = pix.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE)
+        if resize and size and (pix.get_width(), pix.get_height()) != size:
             tw, th = size
             f = max(tw / float(pix.get_width()), th / float(pix.get_height()))
             sw_ = max(tw, int(round(pix.get_width() * f)))
             sh_ = max(th, int(round(pix.get_height() * f)))
             pix = pix.scale_simple(sw_, sh_, GdkPixbuf.InterpType.BILINEAR)
             pix = pix.new_subpixbuf((sw_ - tw) // 2, (sh_ - th) // 2, tw, th).copy()
-        if pix.get_has_alpha():
-            pix = pix.composite_color_simple(pix.get_width(), pix.get_height(),
-                                             GdkPixbuf.InterpType.BILINEAR, 255, 1,
-                                             0xFFFFFFFF, 0xFFFFFFFF)
-        ok, data = pix.save_to_bufferv("jpeg", ["quality"], ["92"])
-        if not ok:
+        if fmt == "jpg":
+            if pix.get_has_alpha():
+                pix = pix.composite_color_simple(pix.get_width(), pix.get_height(),
+                                                 GdkPixbuf.InterpType.BILINEAR, 255, 1,
+                                                 0xFFFFFFFF, 0xFFFFFFFF)
+            ok, data = pix.save_to_bufferv("jpeg", ["quality"], ["92"])
+            if not ok:
+                raise core.OPLError("e_art_img")
+            return bytes(data), "jpg"
+        return core.encode_png8(pix.get_width(), pix.get_height(), pix.get_pixels(),
+                                pix.get_n_channels(), pix.get_rowstride()), "png"
+
+    def art_processor(self):
+        """Função (bytes, tipo, ext) -> (bytes, ext) para usar nas threads de download."""
+        resize, fmt = self.art_opts()
+
+        def proc(data, kind, _ext):
+            loader = GdkPixbuf.PixbufLoader()
+            loader.write(data)
+            loader.close()
+            return OPLUtilWindow.pix_to_art(loader.get_pixbuf(), kind, resize, fmt)
+        return proc
+
+    def art_image_bytes(self, img_path, kind):
+        """Lê qualquer imagem do disco e devolve (bytes, ext) no padrão do OPL."""
+        try:
+            pix = GdkPixbuf.Pixbuf.new_from_file(img_path)
+        except GLib.Error:
             raise core.OPLError("e_art_img")
-        return bytes(data)
+        resize, fmt = self.art_opts()
+        return self.pix_to_art(pix, kind, resize, fmt)
 
     def _art_import(self, sid, kind):
         folder = self.art_dir()
@@ -778,11 +818,62 @@ class OPLUtilWindow(Gtk.Window):
         if not img:
             return
         try:
-            data = self.art_image_bytes(img, kind)
-            dst = core.save_art(folder, sid, kind, data)
+            data, ext = self.art_image_bytes(img, kind)
+            dst = core.save_art(folder, sid, kind, data, ext)
         except core.OPLError as e:
             return self.err(tr(e.key, **e.kw))
         self.set_status(tr("m_art_saved", file=os.path.basename(dst)))
+        self.art_refresh_files()
+
+    # ---- verificar / corrigir artes fora do padrão (como o "ART Manager" do OPL Manager)
+    def art_fix(self):
+        folder = self.art_dir()
+        if not folder or not os.path.isdir(folder):
+            return self.err(tr("e_art_folder"))
+        if self.busy:
+            return self.err(tr("e_busy"))
+        resize, fmt = self.art_opts()
+        bad, kinds = [], set()
+        for d in core.list_art(folder, names=False):
+            probs = core.art_problems(core.art_info(d["path"]), d["kind"], fmt)
+            if probs:
+                bad.append(d)
+                kinds.update(probs)
+        if not bad:
+            return self.msg(tr("m_art_fix_none"))
+        label = tr("artfmt_png8") if fmt == "png8" else "JPG"
+        if not self.confirm(tr("d_art_fix", n=len(bad),
+                               probs=", ".join(tr("art_prob_" + k) for k in sorted(kinds)),
+                               fmt=label)):
+            return
+        self.busy = True
+
+        def ui(fn, *a):
+            GLib.idle_add(fn, *a)
+
+        def thread():
+            ok = fail = 0
+            for n, d in enumerate(bad):
+                ui(self._art_fix_progress, n, len(bad), d["id"])
+                try:
+                    pix = GdkPixbuf.Pixbuf.new_from_file(d["path"])
+                    data, ext = self.pix_to_art(pix, d["kind"], resize, fmt)
+                    core.save_art(folder, d["id"], d["kind"], data, ext)
+                    ok += 1
+                except (GLib.Error, core.OPLError, OSError):
+                    fail += 1
+            ui(self._art_fix_done, ok, fail)
+        threading.Thread(target=thread, daemon=True).start()
+
+    def _art_fix_progress(self, n, total, sid):
+        self.art_pb.set_fraction(n / float(max(1, total)))
+        self.art_pb.set_text(tr("m_art_fix_prog", n=n + 1, t=total, id=sid))
+
+    def _art_fix_done(self, ok, bad):
+        self.busy = False
+        self.art_pb.set_fraction(1.0)
+        self.art_pb.set_text(tr("m_art_fixed", ok=ok, bad=bad))
+        self.notify(tr("m_art_fixed", ok=ok, bad=bad))
         self.art_refresh_files()
 
     # ---- baixar
@@ -791,6 +882,7 @@ class OPLUtilWindow(Gtk.Window):
             return self.err(tr("e_busy"))
         self.busy = True
         os.makedirs(folder, exist_ok=True)
+        proc = self.art_processor()
 
         def ui(fn, *a):
             GLib.idle_add(fn, *a)
@@ -800,7 +892,7 @@ class OPLUtilWindow(Gtk.Window):
             for n, (sid, kind) in enumerate(pairs):
                 ui(self._art_progress, n, len(pairs), sid)
                 try:
-                    core.download_art(sid, folder, kinds=(kind,))
+                    core.download_art(sid, folder, kinds=(kind,), process=proc)
                     ok += 1
                 except core.OPLError:
                     bad += 1
@@ -953,6 +1045,19 @@ class OPLUtilWindow(Gtk.Window):
             sw_.connect("notify::active", self.on_switch, cfgkey)
             grid.attach(sw_, 0, i, 1, 1)
             grid.attach(self.lbl(key), 1, i, 1, 1)
+        page.pack_start(fr, False, False, 0)
+
+        # ---- Formato das artes
+        fr = self.frame("g_artfmt")
+        row = self.hbox(10)
+        row.set_border_width(10)
+        fr.add(row)
+        row.pack_start(self.lbl("o_artfmt"), False, False, 0)
+        self.cb_artfmt = Gtk.ComboBoxText()
+        self.cb_artfmt.connect("changed", self.on_artfmt)
+        self._rt.append(self.fill_artfmt)
+        self.fill_artfmt()
+        row.pack_start(self.cb_artfmt, False, False, 0)
         page.pack_start(fr, False, False, 0)
 
         # ---- Tamanho das listas
@@ -1110,6 +1215,22 @@ class OPLUtilWindow(Gtk.Window):
                 if st.startswith(S[key][idx]):
                     row[C_STATUS] = tr(key) + st[len(S[key][idx]):]
                     return
+
+    def fill_artfmt(self):
+        self._updating = True
+        self.cb_artfmt.remove_all()
+        self.cb_artfmt.append_text(tr("artfmt_png8"))
+        self.cb_artfmt.append_text(tr("artfmt_jpg"))
+        self.cb_artfmt.set_active(1 if self.cfg["art_format"] == "jpg" else 0)
+        self._updating = False
+
+    def on_artfmt(self, combo):
+        if self._updating:
+            return
+        self.cfg["art_format"] = "jpg" if combo.get_active() == 1 else "png8"
+        self.cfg.save()
+        if hasattr(self, "art_slots"):
+            self.art_show_game()
 
     def on_switch(self, sw, _pspec, key):
         self.cfg[key] = bool(sw.get_active())
@@ -1365,6 +1486,7 @@ class OPLUtilWindow(Gtk.Window):
         view.reset_progress()
         total = sum(max(1, it["size"]) for it in items)
         auto_art = bool(self.cfg["auto_art"]) and art_dir is not None
+        art_proc = self.art_processor() if auto_art else None
 
         def ui(fn, *a):
             GLib.idle_add(fn, *a)
@@ -1416,7 +1538,7 @@ class OPLUtilWindow(Gtk.Window):
                     ui(self._ui_text, view, "%s %d/%d: %s" % (tr("p_art"), n + 1, len(art_ids),
                                                               sid))
                     try:
-                        core.download_art(sid, art_dir)
+                        core.download_art(sid, art_dir, kinds=core.AUTO_ART_KINDS, process=art_proc)
                         art_ok += 1
                     except core.OPLError:
                         art_bad += 1

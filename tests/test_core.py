@@ -354,6 +354,94 @@ class TestDrive(unittest.TestCase):
                              ["SLES_500.01_COV.jpg", "SLUS_219.38_COV.jpg"])
 
 
+class TestArtFormat(unittest.TestCase):
+    def test_png8_encoder(self):
+        w, h = 64, 48
+        px = bytearray()
+        for y in range(h):
+            for x in range(w):
+                px += bytes((x * 4 % 256, y * 5 % 256, 128))
+        png = core.encode_png8(w, h, bytes(px), 3)
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(png[12:16], b"IHDR")
+        self.assertEqual(struct.unpack(">IIBB", png[16:26]), (w, h, 8, 3))   # 8 bits, indexado
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.png")
+            with open(p, "wb") as fh:
+                fh.write(png)
+            info = core.art_info(p)
+            self.assertEqual((info["format"], info["indexed"]), ("PNG", True))
+            try:
+                from PIL import Image
+            except ImportError:
+                return
+            im = Image.open(p)
+            im.load()
+            self.assertEqual((im.mode, im.size), ("P", (w, h)))
+            got = im.convert("RGB").getpixel((0, 0))
+            self.assertTrue(all(abs(a - b) <= 16 for a, b in zip(got, (0, 0, 128))), got)
+
+    def test_png8_alpha_and_solid(self):
+        px = bytes([255, 255, 255, 255] * 4 + [0, 0, 0, 0] * 4)
+        png = core.encode_png8(8, 1, px, 4)
+        self.assertIn(b"tRNS", png)
+        solid = core.encode_png8(4, 1, bytes([255, 255, 255] * 4), 3)
+        self.assertNotIn(b"tRNS", solid)
+
+    def test_problems(self):
+        ok = {"format": "PNG", "width": 140, "height": 200, "indexed": True, "progressive": False}
+        self.assertEqual(core.art_problems(ok, "COV"), [])
+        self.assertEqual(core.art_problems(ok, "ICO"), ["size"])           # ICO é 128x128
+        rgb = dict(ok, indexed=False)
+        self.assertEqual(core.art_problems(rgb, "COV"), ["format"])
+        self.assertEqual(core.art_problems(rgb, "COV", "jpg"), [])
+        self.assertEqual(core.art_problems(dict(ok, format="JPEG", progressive=True), "COV", "jpg"),
+                         ["progressive"])
+        self.assertEqual(core.art_problems(None, "COV"), ["unreadable"])
+        self.assertEqual(core.ART_SIZES["ICO"], (128, 128))
+        self.assertEqual(core.ART_SIZES["LAB"], (18, 240))
+
+    def test_download_names_and_formats(self):
+        JPG, PNG = b"\xff\xd8\xff\xe0fake", b"\x89PNG\r\n\x1a\nfake"
+        base = core.ART_URL + "SLUS_219.38_"
+        remote = {base + "COV.jpg": JPG, base + "ICO.png": PNG, base + "BG_00.jpg": JPG,
+                  base + "LGO.png": b"<html>erro</html>"}
+        asked = []
+
+        def fake_get(url, timeout):
+            asked.append(url)
+            if url in remote:
+                return remote[url]
+            import urllib.error
+            raise urllib.error.HTTPError(url, 404, "nf", {}, None)
+        old = core._http_get
+        core._http_get = fake_get
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                n = core.download_art("slus_219.38", d, kinds=("COV", "ICO", "BG", "LGO", "LAB"))
+                self.assertEqual(n, 3)
+                files = sorted(os.listdir(os.path.join(d, "ART")))
+                self.assertEqual(files, ["SLUS_219.38_BG.jpg", "SLUS_219.38_COV.jpg",
+                                         "SLUS_219.38_ICO.png"])
+                self.assertIn(base + "BG.jpg", asked)       # tentou o principal antes da variante
+                self.assertLess(asked.index(base + "BG.jpg"), asked.index(base + "BG_00.jpg"))
+                # process() troca dados e extensão
+                calls = []
+
+                def proc(data, kind, ext):
+                    calls.append((kind, ext))
+                    return b"\x89PNG\r\n\x1a\nconv", "png"
+                core.download_art("SLUS_219.38", d, kinds=("COV",), process=proc)
+                self.assertEqual(calls, [("COV", "jpg")])
+                self.assertTrue(os.path.exists(os.path.join(d, "ART", "SLUS_219.38_COV.png")))
+                self.assertFalse(os.path.exists(os.path.join(d, "ART", "SLUS_219.38_COV.jpg")))
+                with self.assertRaises(core.OPLError) as c:
+                    core.download_art("SLUS_219.38", d, kinds=("LAB",))
+                self.assertEqual(c.exception.key, "err_art_none")
+        finally:
+            core._http_get = old
+
+
 class TestScan(unittest.TestCase):
     def test_scan_games(self):
         with tempfile.TemporaryDirectory() as d:
