@@ -91,6 +91,7 @@ class OPLUtilWindow(Gtk.Window):
         self.cancel = threading.Event()
         self._rt = []                      # callbacks de retradução
         self._updating = False
+        self._bars = {}                    # cache: porcentagem -> Pixbuf da barra
         self.ul_entries = []               # entradas do ul.cfg aberto
         self.ul_folder = ""
         self.devs = []
@@ -257,8 +258,14 @@ class OPLUtilWindow(Gtk.Window):
         """spec: (chave_i18n, coluna, largura, editável, tipo) tipo: text|combo|progress"""
         for key, col, width, editable, kind in spec:
             if kind == "progress":
-                r = Gtk.CellRendererProgress()
-                c = Gtk.TreeViewColumn("", r, value=col)
+                rbar = Gtk.CellRendererPixbuf()
+                rbar.set_property("xpad", 4)
+                rtxt = Gtk.CellRendererText()
+                c = Gtk.TreeViewColumn("")
+                c.pack_start(rbar, False)
+                c.pack_start(rtxt, True)
+                c.set_cell_data_func(rbar, self._bar_cell, col)
+                c.set_cell_data_func(rtxt, self._bar_text_cell, col)
             elif kind == "combo":
                 r = Gtk.CellRendererCombo()
                 m = Gtk.ListStore(str)
@@ -340,7 +347,7 @@ class OPLUtilWindow(Gtk.Window):
             ("c_media", C_MEDIA, 60, True, "combo"),
             ("c_size", C_SIZE, 90, False, "text"),
             ("c_parts", C_PARTS, 60, False, "text"),
-            ("c_progress", C_PROG, 100, False, "progress"),
+            ("c_progress", C_PROG, 160, False, "progress"),
             ("c_path", C_PATH, 420, False, "text"),
         ])
         page = self.vbox(6)
@@ -374,7 +381,7 @@ class OPLUtilWindow(Gtk.Window):
             ("c_media", C_MEDIA, 60, True, "combo"),
             ("c_size", C_SIZE, 90, False, "text"),
             ("c_parts", C_PARTS, 60, False, "text"),
-            ("c_progress", C_PROG, 100, False, "progress"),
+            ("c_progress", C_PROG, 160, False, "progress"),
             ("c_path", C_PATH, 420, False, "text"),
         ])
         page = self.vbox(6)
@@ -412,7 +419,7 @@ class OPLUtilWindow(Gtk.Window):
             ("c_media", C_MEDIA, 60, True, "combo"),
             ("c_size", C_SIZE, 90, False, "text"),
             ("c_parts", C_PARTS, 60, False, "text"),
-            ("c_progress", C_PROG, 100, False, "progress"),
+            ("c_progress", C_PROG, 160, False, "progress"),
             ("c_path", C_PATH, 420, False, "text"),
         ])
         page = self.vbox(6)
@@ -1130,6 +1137,33 @@ class OPLUtilWindow(Gtk.Window):
         page.pack_start(inner, True, True, 0)
         return page
 
+    # ------------------------------------------------------------------ barra de progresso da tabela
+    BAR_W, BAR_H = 90, 12
+
+    def bar_pixbuf(self, pct):
+        """Barra de progresso desenhada com as cores do tema (não depende do CSS do GTK)."""
+        pct = max(0, min(100, int(pct)))
+        pix = self._bars.get(pct)
+        if pix is None:
+            border, trough, fill = (theme.hex_to_rgb(c) for c in
+                                    theme.progress_colors(self.current_colors()))
+            w, h = self.BAR_W, self.BAR_H
+            fillw = int(round((w - 2) * pct / 100.0))
+            row_edge = bytes(border) * w
+            row_mid = bytes(border) + bytes(fill) * fillw + bytes(trough) * (w - 2 - fillw) \
+                + bytes(border)
+            data = row_edge + row_mid * (h - 2) + row_edge
+            pix = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB,
+                                                  False, 8, w, h, w * 3)
+            self._bars[pct] = pix
+        return pix
+
+    def _bar_cell(self, _col, cell, model, it, colno):
+        cell.set_property("pixbuf", self.bar_pixbuf(model[it][colno]))
+
+    def _bar_text_cell(self, _col, cell, model, it, colno):
+        cell.set_property("text", "%d%%" % model[it][colno])
+
     # ------------------------------------------------------------------ tema / idioma / config
     def fill_presets(self):
         self._updating = True
@@ -1147,6 +1181,9 @@ class OPLUtilWindow(Gtk.Window):
         return theme.resolve(t["preset"], t["colors"])
 
     def apply_theme(self):
+        self._bars = {}
+        for v in (self.v_iso, self.v_ul, self.v_bin):
+            v.tv.queue_draw()
         base = self.current_colors()
         try:
             self.css.load_from_data(theme.build_css(base).encode("utf-8"))

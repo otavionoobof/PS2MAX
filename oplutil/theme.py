@@ -118,6 +118,17 @@ def detect_preset(colors):
     return CUSTOM
 
 
+def progress_colors(base):
+    """(borda, fundo, preenchimento) da barra de progresso; o preenchimento sempre contrasta."""
+    d = derive(base)
+    trough = mix(base["surface"], base["fg"], 0.18)
+    border = mix(base["surface"], base["fg"], 0.55)
+    fill = base["accent"]
+    if contrast(fill, trough) < 2.0:                     # destaque parecido com o fundo da barra
+        fill = base["fg"] if contrast(base["fg"], trough) >= 2.0 else readable_on(trough)
+    return border, trough, fill
+
+
 def build_css(base):
     """CSS do GTK3 (>= 3.20) para as cores base dadas."""
     d = derive(base)
@@ -196,7 +207,7 @@ scrollbar slider:hover {{ background-color: {accent}; }}
 
 progressbar trough {{ background-image: none; background-color: {trough};
   border: 1px solid {border}; border-radius: 4px; min-height: 16px; }}
-progressbar progress {{ background-image: none; background-color: {accent}; border-radius: 4px;
+progressbar progress, progressbar trough progress {{ background-image: none; background-color: {accent}; border-radius: 4px;
   border: none; min-height: 16px; }}
 progressbar text {{ color: {fg_on_surface}; }}
 

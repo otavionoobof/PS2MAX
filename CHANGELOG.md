@@ -1,5 +1,10 @@
 # Changelog
 
+## [PS2MAX 1.3.1 - by-OTMS]
+### Corrigido
+- Barra de progresso das tabelas ficava sem cor/invisível: agora é desenhada com as cores do
+  tema escolhido (preenchimento na cor de destaque, borda e fundo com contraste garantido).
+
 ## [PS2MAX 1.3 - by-OTMS]
 ### Corrigido
 - Capas não apareciam no OPL: agora seguem o padrão do OPL Manager v24.

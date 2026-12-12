@@ -11,8 +11,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Pillow (só para verificar as imagens nos testes)
+        run: pip install pillow
       - name: Testes (não precisam de GTK)
         run: |
           python tests/test_core.py
           python tests/test_gui_smoke.py
           python tests/test_batch.py
+          python tests/test_art_pipeline.py

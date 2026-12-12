@@ -58,6 +58,33 @@ class Smoke(unittest.TestCase):
         self.assertEqual(w.art_summary("SLUS_219.38"), "2/8  COV ICO")
         self.assertEqual(w.art_summary("nada"), "0/8  ")
 
+    def test_progress_bar_uses_theme_colors(self):
+        install_fake_gi()
+        os.environ["XDG_CONFIG_HOME"] = "/tmp/oplutil-test-cfg2"
+        from oplutil import gui, theme
+        gui.GLib.Bytes.new = staticmethod(lambda b: b)
+        gui.GdkPixbuf.Pixbuf.new_from_bytes = staticmethod(
+            lambda data, cs, alpha, bits, w, h, rs: (data, w, h, rs))
+        w = gui.OPLUtilWindow()
+        w.cfg["theme"] = {"preset": "oxford", "colors": {"accent": "#ff8800"}}
+        w._bars = {}
+        border, trough, fill = (theme.hex_to_rgb(c) for c in theme.progress_colors(w.current_colors()))
+        data, bw, bh, rs = w.bar_pixbuf(50)
+        self.assertEqual(len(data), bw * bh * 3)
+        self.assertEqual(rs, bw * 3)
+        mid = data[(bh // 2) * rs:(bh // 2 + 1) * rs]
+        px = lambda i: tuple(mid[i * 3:i * 3 + 3])
+        self.assertEqual(px(0), border)                      # borda esquerda
+        self.assertEqual(px(2), fill)                        # começo = preenchido (cor do tema)
+        self.assertEqual(px(bw - 3), trough)                 # fim = vazio
+        self.assertEqual(px(bw - 1), border)
+        self.assertNotEqual(fill, trough)
+        d0, _, _, _ = w.bar_pixbuf(0); d100, _, _, _ = w.bar_pixbuf(100)
+        self.assertEqual(d0.count(bytes(fill)), 0)
+        self.assertEqual(d100.count(bytes(trough)), 0)       # 100% sem fundo vazio
+        self.assertIs(w.bar_pixbuf(50), w._bars[50])         # cache
+        w.apply_theme(); self.assertEqual(w._bars, {})       # trocar tema limpa o cache
+
     def test_all_i18n_keys_exist(self):
         from oplutil import i18n
         src = open(os.path.join(os.path.dirname(__file__), "..", "oplutil", "gui.py"), encoding="utf-8").read()
